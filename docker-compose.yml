@@ -1,0 +1,70 @@
+version: '3.8'
+
+# This file defines the multi-container application
+# with a database, WordPress, and an Nginx reverse proxy.
+services:
+  # The Database Service
+  db:
+    image: 10.0.0.73:80/phuc-lemp-wordpress/mariadb:latest
+    container_name: wordpress_db
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # These variables are read from the .env file
+      MYSQL_ROOT_PASSWORD: '${DB_PASSWORD}'
+      MYSQL_DATABASE: '${DB_NAME}'
+      MYSQL_USER: '${DB_USER}'
+      MYSQL_PASSWORD: '${DB_PASSWORD}'
+    volumes:
+      # Persist MySQL data to a named volume
+      - db_data:/var/lib/mysql
+    networks:
+      - wordpress-network
+
+  # The WordPress Application Service
+  wordpress:
+    image: 10.0.0.73:80/phuc-lemp-wordpress/wordpress:php8.4-fpm-alpine
+    container_name: wordpress_app
+    restart: unless-stopped
+    depends_on:
+      - db # Ensure the database starts first
+    env_file: .env
+    environment:
+      # Connect to the database using the service name 'db'
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_USER: '${DB_USER}'
+      WORDPRESS_DB_PASSWORD: '${DB_PASSWORD}'
+      WORDPRESS_DB_NAME: '${DB_NAME}'
+    volumes:
+      # Mount the local directory to the container's web root
+      - ./:/var/www/html
+    networks:
+      - wordpress-network
+
+  
+  # The Nginx Reverse Proxy Service
+  nginx:
+    image: 10.0.0.73:80/phuc-lemp-wordpress/nginx:stable-alpine3.21-perl
+    container_name: wordpress_nginx
+    restart: unless-stopped
+    depends_on:
+      - wordpress # Ensure WordPress is ready
+    ports:
+      # Map host port 80 to container port 80 for public access
+      - "80:80"
+    volumes:
+      # Mount the custom Nginx configuration file
+      - ./nginx/proxy.conf:/etc/nginx/conf.d/default.conf
+      # Mount the WordPress application files
+      - ./:/var/www/html
+    networks:
+      - wordpress-network
+
+# Define the named volume for the database
+volumes:
+  db_data: {}
+
+# Define the custom network
+networks:
+  wordpress-network:
+    driver: bridge
